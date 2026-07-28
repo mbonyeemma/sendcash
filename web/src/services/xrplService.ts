@@ -1,5 +1,6 @@
 import { Client } from "xrpl";
 import { walletManager } from "@/lib/xrplConnect";
+import { XRPL_SOURCE_TAG } from "@/lib/xrplConfig";
 
 // XRPL Client configuration
 const XRPL_MAINNET = "wss://xrplcluster.com";
@@ -20,7 +21,10 @@ const signAndSubmitTx = async (tx: Record<string, unknown>): Promise<WalletTxRes
   const account = walletManager.account?.address;
   if (!account) throw new Error("Connect an XRPL wallet first.");
   try {
-    const res = await walletManager.signAndSubmit({ Account: account, ...tx });
+    // Attribute all SendCash-composed XRPL transactions via SourceTag (unless caller set one).
+    const txWithSource =
+      tx.SourceTag === undefined ? { ...tx, SourceTag: XRPL_SOURCE_TAG } : tx;
+    const res = await walletManager.signAndSubmit({ Account: account, ...txWithSource });
     return { type: "response", result: { hash: res?.hash } };
   } catch (error: any) {
     const code = error?.code;
