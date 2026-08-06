@@ -1,19 +1,41 @@
+import { useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
-import { CASH_NETWORKS, type SupportedAsset } from "@/data/supportedAssets";
+import {
+  CASH_NETWORKS,
+  getCashAssetsForNetwork,
+  type CashDirection,
+  type SupportedAsset,
+} from "@/data/supportedAssets";
 import { useSelectedChain } from "@/contexts/SelectedChainContext";
 
 interface ChainAssetPickerProps {
   variant?: "default" | "card";
   showAssets?: boolean;
+  /** Only offer assets that can be bought (onramp) or sold (offramp) */
+  direction?: CashDirection;
 }
 
 export function ChainAssetPicker({
   variant = "default",
   showAssets = true,
+  direction,
 }: ChainAssetPickerProps) {
-  const { selectedChain, setSelectedChain, selectedAssetId, setSelectedAssetId, cashAssets } =
+  const { selectedChain, setSelectedChain, selectedAssetId, setSelectedAssetId } =
     useSelectedChain();
   const isCard = variant === "card";
+
+  const cashAssets = useMemo(
+    () => getCashAssetsForNetwork(selectedChain, direction),
+    [selectedChain, direction]
+  );
+
+  // The selected asset is shared app-wide, so it may not be valid for this
+  // direction (e.g. XRP is buyable but not sellable) — fall back to the first.
+  useEffect(() => {
+    if (cashAssets.length > 0 && !cashAssets.some((a) => a.id === selectedAssetId)) {
+      setSelectedAssetId(cashAssets[0].id);
+    }
+  }, [cashAssets, selectedAssetId, setSelectedAssetId]);
 
   const tabClass = (active: boolean) =>
     cn(

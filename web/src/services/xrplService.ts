@@ -281,6 +281,16 @@ export const xrplService = {
   },
 
   /**
+   * RLUSD per 1 XRP from the XRPL DEX order book (no wallet prompt).
+   * Used to price an XRP onramp when the API has no `xrp_rate` for the
+   * selected fiat currency. Returns 0 when the book has no liquidity.
+   */
+  getXrpRlusdPrice: async (): Promise<number> => {
+    const quote = await xrplService.getDexQuote("XRP", "RLUSD", 1);
+    return quote.rate > 0 ? quote.rate : 0;
+  },
+
+  /**
    * Execute a DEX swap via OfferCreate (wallet prompt occurs here).
    * Uses ImmediateOrCancel and enforces slippage via minOut in the offer.
    */

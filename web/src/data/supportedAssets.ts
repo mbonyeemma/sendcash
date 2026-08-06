@@ -23,15 +23,22 @@ export interface NetworkOption {
   label: string;
 }
 
+/** Cash-in (buy with mobile money) vs cash-out (sell to mobile money) */
+export type CashDirection = "onramp" | "offramp";
+
 export const CASH_NETWORKS: NetworkOption[] = [
   { id: "base", label: "Base" },
   { id: "xrpl", label: "XRP" },
 ];
 
-/** Allowed assets per network for mobile-money cash-in / cash-out */
+/**
+ * Assets per network eligible for mobile-money cash-in / cash-out.
+ * This is the union of both directions — which of them are actually buyable or
+ * sellable is decided by `supportsFiatOnramp` / `supportsFiatOfframp` below.
+ */
 export const CASH_ASSETS_BY_NETWORK: Record<AssetChain, string[]> = {
   base: ["usdc-base", "usdt-base"],
-  xrpl: ["rlusd-xrpl"],
+  xrpl: ["rlusd-xrpl", "xrp-xrpl"],
 };
 
 const RLUSD_ISSUER = import.meta.env.VITE_RLUSD_ISSUER || "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De";
@@ -86,7 +93,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     rateKey: "xrp",
     logo: "https://cryptologos.cc/logos/xrp-xrp-logo.png?v=040",
     supportsFiatOfframp: false,
-    supportsFiatOnramp: false,
+    supportsFiatOnramp: true,
   },
 ];
 
@@ -94,15 +101,32 @@ export function getSupportedAssetById(id: string): SupportedAsset | undefined {
   return SUPPORTED_ASSETS.find((a) => a.id === id);
 }
 
-/** Assets allowed for cash-in / cash-out on a given network */
-export function getCashAssetsForNetwork(chain: AssetChain): SupportedAsset[] {
+/**
+ * Assets allowed for cash-in / cash-out on a given network.
+ * Pass a direction to keep only the assets that can actually be bought
+ * (onramp) or sold (offramp); omit it for the union of both.
+ */
+export function getCashAssetsForNetwork(
+  chain: AssetChain,
+  direction?: CashDirection
+): SupportedAsset[] {
   return CASH_ASSETS_BY_NETWORK[chain]
     .map((id) => getSupportedAssetById(id))
-    .filter((a): a is SupportedAsset => !!a);
+    .filter((a): a is SupportedAsset => !!a)
+    .filter((a) =>
+      direction === "onramp"
+        ? a.supportsFiatOnramp
+        : direction === "offramp"
+          ? a.supportsFiatOfframp
+          : true
+    );
 }
 
-export function getDefaultCashAssetForNetwork(chain: AssetChain): SupportedAsset {
-  return getCashAssetsForNetwork(chain)[0] ?? SUPPORTED_ASSETS[0];
+export function getDefaultCashAssetForNetwork(
+  chain: AssetChain,
+  direction?: CashDirection
+): SupportedAsset {
+  return getCashAssetsForNetwork(chain, direction)[0] ?? SUPPORTED_ASSETS[0];
 }
 
 /** Prefer connected wallet network; default Base when both or neither connected */
@@ -123,10 +147,12 @@ export function isWalletConnectedForNetwork(
   return chain === "base" ? evmConnected : xrplConnected;
 }
 
-/** Fiat per 1 unit of stablecoin from API supported-currencies row */
+/** Fiat per 1 unit of the asset, from the API supported-currencies row */
 export function getFiatRateForAsset(
   asset: SupportedAsset | undefined,
-  currency: { rlusd_rate?: number; usdc_rate?: number; usdt_rate?: number } | undefined
+  currency:
+    | { rlusd_rate?: number; usdc_rate?: number; usdt_rate?: number; xrp_rate?: number }
+    | undefined
 ): number {
   if (!asset || !currency) return 0;
   if (asset.code === "USDT") {
@@ -135,7 +161,23 @@ export function getFiatRateForAsset(
   if (asset.code === "USDC") {
     return currency.usdc_rate ?? currency.rlusd_rate ?? 0;
   }
+  // XRP is not a dollar peg — never fall back to a stablecoin rate here.
+  if (asset.code === "XRP") {
+    return currency.xrp_rate ?? 0;
+  }
   return currency.rlusd_rate ?? 0;
+}
+
+/**
+ * Fiat per 1 XRP derived from the XRPL DEX, for use when the API has no
+ * `xrp_rate` for the selected currency: fiat/RLUSD × RLUSD/XRP.
+ */
+export function deriveXrpFiatRate(
+  rlusdFiatRate: number | undefined,
+  rlusdPerXrp: number | null
+): number {
+  if (!rlusdFiatRate || !rlusdPerXrp || rlusdPerXrp <= 0) return 0;
+  return rlusdFiatRate * rlusdPerXrp;
 }
 
 export const XRPL_SEND_ASSETS = SUPPORTED_ASSETS.filter((a) => a.chain === "xrpl");

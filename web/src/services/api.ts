@@ -78,6 +78,8 @@ export interface SupportedCurrency {
   rlusd_rate: number;
   usdc_rate?: number;
   usdt_rate?: number;
+  /** Fiat per 1 XRP. When absent the client derives it from the XRPL DEX price. */
+  xrp_rate?: number;
   /** Onramp (deposit) fee percent, admin-configurable. Defaults to 1%. */
   fee_percent: number;
   /** Offramp (withdraw/cash-out) fee percent, admin-configurable. Defaults to 1%. */
@@ -130,9 +132,13 @@ export interface DepositRequest {
   destination_address?: string;
   /** Crypto amount to receive (optional, for display) */
   amount_rlusd?: number;
+  /** Native XRP amount to deliver (XRP onramp only) */
+  amount_xrp?: number;
   amount_crypto?: number;
   asset?: string;
   chain?: "xrpl" | "base";
+  /** SourceTag to stamp on the XRPL delivery payment (XRPL only) */
+  source_tag?: number;
 }
 
 export interface DepositRequestResponse {
@@ -141,6 +147,7 @@ export interface DepositRequestResponse {
   amount_ugx: number;
   amount_rlusd?: number;
   amount_usdc?: number;
+  amount_xrp?: number;
   amount_crypto?: number;
   asset?: string;
   chain?: "xrpl" | "base";
