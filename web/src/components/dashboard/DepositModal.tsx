@@ -21,8 +21,13 @@ import {
 import { AmountItem, ReceiveAmountDisplay } from "@/components/dashboard/AmountItem";
 import { AddPaymentMethodModal } from "@/components/dashboard/AddPaymentMethodModal";
 import { ChainAssetPicker } from "@/components/dashboard/ChainAssetPicker";
-import { getFiatRateForAsset } from "@/data/supportedAssets";
+import { deriveXrpFiatRate, getFiatRateForAsset } from "@/data/supportedAssets";
 import { useSelectedChain } from "@/contexts/SelectedChainContext";
+import { xrplService } from "@/services/xrplService";
+import { XRPL_SOURCE_TAG } from "@/lib/xrplConfig";
+
+/** Base reserve an XRPL account must hold; a new account can't be activated with less. */
+const XRPL_ACCOUNT_RESERVE_XRP = 1;
 
 interface DepositModalProps {
   isOpen: boolean;
@@ -37,11 +42,18 @@ export const DepositModal = ({ isOpen, onClose, onSuccess }: DepositModalProps) 
   const [supportedCurrencies, setSupportedCurrencies] = useState<SupportedCurrency[]>([]);
   const [depositCurrencyId, setDepositCurrencyId] = useState<string>("");
   const [ratesLoading, setRatesLoading] = useState(false);
+  const [xrpPriceLoading, setXrpPriceLoading] = useState(false);
   const [ratesError, setRatesError] = useState<string | null>(null);
   const selectedCurrency = supportedCurrencies.find((c) => c.id === depositCurrencyId);
   const { selectedChain, selectedAsset: receiveAsset, walletConnected, walletAddress } =
     useSelectedChain();
-  const rate = getFiatRateForAsset(receiveAsset, selectedCurrency);
+  const isXrpOnramp = receiveAsset?.code === "XRP";
+  // RLUSD per 1 XRP from the XRPL DEX — only used when the API has no xrp_rate
+  const [rlusdPerXrp, setRlusdPerXrp] = useState<number | null>(null);
+  const apiRate = getFiatRateForAsset(receiveAsset, selectedCurrency);
+  const derivedXrpRate = deriveXrpFiatRate(selectedCurrency?.rlusd_rate, rlusdPerXrp);
+  const usingDexPrice = isXrpOnramp && apiRate <= 0 && derivedXrpRate > 0;
+  const rate = usingDexPrice ? derivedXrpRate : apiRate;
   const feePercent = selectedCurrency?.fee_percent ?? 1;
   const [phone, setPhone] = useState("");
   const [fiatAmount, setFiatAmount] = useState("");
@@ -84,6 +96,32 @@ export const DepositModal = ({ isOpen, onClose, onSuccess }: DepositModalProps) 
       })
       .finally(() => setRatesLoading(false));
   }, [isOpen]);
+
+  // XRP is not a dollar peg: price it from the XRPL DEX whenever the API
+  // doesn't publish an xrp_rate for the selected fiat currency.
+  useEffect(() => {
+    if (!isOpen || !isXrpOnramp || apiRate > 0) {
+      setRlusdPerXrp(null);
+      return;
+    }
+    let cancelled = false;
+    setXrpPriceLoading(true);
+    xrplService
+      .getXrpRlusdPrice()
+      .then((price) => {
+        if (!cancelled) setRlusdPerXrp(price > 0 ? price : null);
+      })
+      .catch((err) => {
+        console.error("getXrpRlusdPrice failed", err);
+        if (!cancelled) setRlusdPerXrp(null);
+      })
+      .finally(() => {
+        if (!cancelled) setXrpPriceLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, isXrpOnramp, apiRate]);
 
   // Calculate crypto amount when fiat changes
   useEffect(() => {
@@ -156,6 +194,10 @@ export const DepositModal = ({ isOpen, onClose, onSuccess }: DepositModalProps) 
       toast.error(`Enter a valid ${selectedChain === "base" ? "Base" : "XRPL"} address to receive ${receiveAsset?.code ?? "crypto"}`);
       return;
     }
+    if (rate <= 0) {
+      toast.error(`${receiveAsset.code} rate is unavailable right now. Try again in a moment.`);
+      return;
+    }
 
     if (!validateForm()) {
       toast.error("Please fill in all required fields");
@@ -182,9 +224,14 @@ export const DepositModal = ({ isOpen, onClose, onSuccess }: DepositModalProps) 
         account_number: phoneNumber,
         destination_address: effectiveAddress,
         amount_crypto: cryptoAmt,
-        amount_rlusd: selectedChain === "xrpl" ? cryptoAmt : undefined,
+        // Legacy per-asset amounts: only send the one that matches the asset,
+        // so an XRP buy is never mistaken for an RLUSD buy.
+        amount_rlusd: receiveAsset?.code === "RLUSD" ? cryptoAmt : undefined,
+        amount_xrp: isXrpOnramp ? cryptoAmt : undefined,
         asset: receiveAsset?.code,
         chain: selectedChain,
+        // Attribute the on-ledger delivery to SendiCash
+        source_tag: selectedChain === "xrpl" ? XRPL_SOURCE_TAG : undefined,
       });
 
       const data = response.data as DepositRequestResponse;
@@ -274,7 +321,11 @@ export const DepositModal = ({ isOpen, onClose, onSuccess }: DepositModalProps) 
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Once you approve, you will receive {payInInstructions.amount_crypto ?? payInInstructions.amount_usdc ?? payInInstructions.amount_rlusd}{" "}
+                  Once you approve, you will receive{" "}
+                  {payInInstructions.amount_crypto ??
+                    payInInstructions.amount_usdc ??
+                    payInInstructions.amount_rlusd ??
+                    payInInstructions.amount_xrp}{" "}
                   {payInInstructions.asset ?? receiveAsset?.code ?? "crypto"} at your wallet address.
                 </p>
               </div>
@@ -300,7 +351,12 @@ export const DepositModal = ({ isOpen, onClose, onSuccess }: DepositModalProps) 
               <div className="p-4 space-y-4">
                 <div>
                   <p className="text-sm font-medium mb-2">Receive on</p>
-                  <ChainAssetPicker />
+                  <ChainAssetPicker direction="onramp" />
+                  {isXrpOnramp && (
+                    <p className="text-xs text-muted-foreground mt-2">
+                      XRP is delivered natively — no trustline needed.
+                    </p>
+                  )}
                 </div>
 
                 {!walletConnected && (
@@ -347,8 +403,25 @@ export const DepositModal = ({ isOpen, onClose, onSuccess }: DepositModalProps) 
                   currencyLogo={selectedCurrency?.logo}
                   rate={rate}
                   feePercent={feePercent}
-                  isLoading={ratesLoading}
+                  isLoading={ratesLoading || xrpPriceLoading}
                 />
+
+                {usingDexPrice && (
+                  <p className="text-xs text-muted-foreground">
+                    XRP priced from the live XRPL DEX order book. The final amount is
+                    confirmed when your payment settles.
+                  </p>
+                )}
+
+                {isXrpOnramp &&
+                  parseFloat(cryptoReceiveAmount) > 0 &&
+                  parseFloat(cryptoReceiveAmount) < XRPL_ACCOUNT_RESERVE_XRP && (
+                    <p className="text-xs text-amber-600 dark:text-amber-500 flex items-start gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      A new XRPL account needs at least {XRPL_ACCOUNT_RESERVE_XRP} XRP to be
+                      activated. Buy at least that much if this address has never been funded.
+                    </p>
+                  )}
 
                 {/* Payment From: fixed layout so "Add new payment method" stays in same place */}
                 <div>

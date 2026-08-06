@@ -897,7 +897,7 @@ export const SendModal = ({ isOpen, onClose, onSuccess }: SendModalProps) => {
               <div className="space-y-4">
                 <div>
                   <p className="text-sm font-medium mb-2">Send from</p>
-                  <ChainAssetPicker />
+                  <ChainAssetPicker direction="offramp" />
                 </div>
 
                 <div>

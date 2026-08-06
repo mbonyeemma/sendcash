@@ -42,6 +42,28 @@ To use wallet features you must:
 6. Click **Swap** and approve the transaction in your GemWallet popup.
 7. If swapping XRP → RLUSD for the first time, a trustline will be set up automatically before the swap.
 
+## Buying XRP with Mobile Money
+
+XRP can be bought the same way as RLUSD: open **Deposit**, pick the **XRP** network,
+choose **XRP** as the asset, enter a fiat amount, and approve the mobile-money popup.
+XRP is delivered natively, so no trustline is required — but a brand-new XRPL address
+must receive at least the base reserve (1 XRP) to be activated, and the form warns when
+the quote falls below it.
+
+Pricing: XRP is not a dollar peg, so it is never priced off a stablecoin rate. The client
+uses `xrp_rate` (fiat per 1 XRP) from `/wallet/supportedCurrencies` when the API publishes
+it, and otherwise derives it from the live XRPL DEX order book as
+`rlusd_rate × (RLUSD per XRP)`.
+
+This flow depends on the API side of `POST /wallet/depositRequest`:
+
+| Field | Notes |
+| ----- | ----- |
+| `asset` | `"XRP"` for an XRP buy — must deliver native XRP, not an issued currency |
+| `chain` | `"xrpl"` |
+| `amount_crypto` / `amount_xrp` | Quoted XRP to deliver. `amount_rlusd` is now sent **only** for RLUSD buys |
+| `source_tag` | XRPL `SourceTag` (`XRPL_SOURCE_TAG`) to stamp on the delivery Payment so the payout is attributable on-ledger |
+
 ## How to Run the Project
 
 ### Prerequisites
