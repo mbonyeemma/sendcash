@@ -192,6 +192,12 @@ export interface ExchangeRate {
 export const getExchangeRates = () => api.get<ExchangeRate[]>("/admin/exchange-rates");
 export const updateExchangeRate = (id: string, body: { rate?: number; markup?: number }) =>
   api.put(`/admin/exchange-rate/${id}`, body);
+export const createExchangeRate = (body: {
+  from_currency: string;
+  to_currency: string;
+  rate: number;
+  markup?: number;
+}) => api.post(`/admin/exchange-rate`, body);
 
 // --- Payment types ---
 export interface PaymentType {
