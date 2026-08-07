@@ -139,6 +139,7 @@ export interface DepositRequest {
   chain?: "xrpl" | "base";
   /** SourceTag to stamp on the XRPL delivery payment (XRPL only) */
   source_tag?: number;
+  narration?: string;
 }
 
 export interface DepositRequestResponse {
@@ -289,20 +290,13 @@ export const walletApi = {
     return api.post({ amount, asset_code: assetCode, chain_code: chainCode }, "/wallet/stableCoinDeposit");
   },
 
-  /** Whether an XRPL address exists on ledger, and what activation would cost */
+  /** Whether an XRPL address exists on ledger, and how much XRP activation needs */
   getXrplActivationStatus: async (
     address: string
   ): Promise<ApiResponse<XrplActivationStatus>> => {
     return api.get<XrplActivationStatus>(
       `/wallet/xrpl/activationStatus?address=${encodeURIComponent(address)}`
     );
-  },
-
-  /** Fund an XRPL address with the reserve so it can hold an RLUSD trustline */
-  activateXrplAccount: async (
-    address: string
-  ): Promise<ApiResponse<XrplActivationResult>> => {
-    return api.post<XrplActivationResult>({ address }, "/wallet/xrpl/activate");
   },
 
   /** Create RLUSD offramp payout request; returns XRPL address + memo for user to send RLUSD in GemWallet */
@@ -383,18 +377,6 @@ export interface XrplActivationStatus {
   base_reserve_xrp: number;
   owner_reserve_xrp: number;
   activation_amount_xrp: number;
-}
-
-export interface XrplActivationResult {
-  address: string;
-  already_active: boolean;
-  /** The reserve was sent by an earlier request; nothing new was paid out. */
-  already_funded?: boolean;
-  funded: boolean;
-  amount_xrp?: number;
-  hash?: string | null;
-  base_reserve_xrp: number;
-  owner_reserve_xrp: number;
 }
 
 // Provider (onramp) APIs: quote, onramp request, pay-in instructions
