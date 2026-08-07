@@ -55,14 +55,19 @@ uses `xrp_rate` (fiat per 1 XRP) from `/wallet/supportedCurrencies` when the API
 it, and otherwise derives it from the live XRPL DEX order book as
 `rlusd_rate × (RLUSD per XRP)`.
 
-This flow depends on the API side of `POST /wallet/depositRequest`:
+What the client sends to `POST /wallet/depositRequest` for an XRP buy:
 
 | Field | Notes |
 | ----- | ----- |
-| `asset` | `"XRP"` for an XRP buy — must deliver native XRP, not an issued currency |
+| `asset` | `"XRP"` — the API delivers native XRP, not an issued currency |
 | `chain` | `"xrpl"` |
-| `amount_crypto` / `amount_xrp` | Quoted XRP to deliver. `amount_rlusd` is now sent **only** for RLUSD buys |
-| `source_tag` | XRPL `SourceTag` (`XRPL_SOURCE_TAG`) to stamp on the delivery Payment so the payout is attributable on-ledger |
+| `amount_crypto` / `amount_xrp` | Quoted XRP to deliver. `amount_rlusd` is sent **only** for RLUSD buys |
+| `source_tag` | XRPL `SourceTag` (`XRPL_SOURCE_TAG`). The API stamps the same constant on the delivery Payment server-side, so the payout is attributable on-ledger either way |
+
+The API rejects the request up front when the destination address is not a classic
+`r…` address, when it has no XRP rate to quote with, or when the address is
+unactivated and the quote is below the base reserve — so those fail before the
+user is charged, not after.
 
 ## How to Run the Project
 

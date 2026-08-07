@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { getExchangeRates, updateExchangeRate, ExchangeRate } from "@/services/admin";
+import { createExchangeRate, getExchangeRates, updateExchangeRate, ExchangeRate } from "@/services/admin";
 import { PageHeader } from "@/components/Layout";
 import {
   Button,
@@ -27,6 +27,8 @@ export default function ExchangeRates() {
   const [rate, setRate] = useState("");
   const [markup, setMarkup] = useState("");
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [newPair, setNewPair] = useState({ from_currency: "", to_currency: "", rate: "", markup: "0" });
 
   const { data, isLoading } = useQuery({
     queryKey: ["exchange-rates"],
@@ -60,9 +62,50 @@ export default function ExchangeRates() {
     }
   };
 
+  const openAdd = () => {
+    setNewPair({ from_currency: "", to_currency: "", rate: "", markup: "0" });
+    setAdding(true);
+  };
+
+  const create = async () => {
+    const rateNum = Number(newPair.rate);
+    if (!newPair.from_currency.trim() || !newPair.to_currency.trim()) {
+      toast.error("Enter both currencies.");
+      return;
+    }
+    if (Number.isNaN(rateNum) || rateNum <= 0) {
+      toast.error("Enter a valid rate.");
+      return;
+    }
+    try {
+      setSaving(true);
+      await createExchangeRate({
+        from_currency: newPair.from_currency.trim().toUpperCase(),
+        to_currency: newPair.to_currency.trim().toUpperCase(),
+        rate: rateNum,
+        markup: newPair.markup === "" ? undefined : Number(newPair.markup),
+      });
+      toast.success("Rate added.");
+      setAdding(false);
+      qc.invalidateQueries({ queryKey: ["exchange-rates"] });
+    } catch {
+      /* handled */
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div>
-      <PageHeader title="Exchange Rates" description="Rates used for on/off-ramp quotes. Edit the rate or markup per pair." />
+      <PageHeader
+        title="Exchange Rates"
+        description="Rates used for on/off-ramp quotes. Edit the rate or markup per pair."
+        action={
+          <Button onClick={openAdd}>
+            <Plus className="h-4 w-4" /> Add rate
+          </Button>
+        }
+      />
       <Card>
         <CardContent className="p-0">
           {isLoading ? (
@@ -70,7 +113,7 @@ export default function ExchangeRates() {
               <Spinner />
             </div>
           ) : rows.length === 0 ? (
-            <EmptyState message="No exchange rates configured." />
+            <EmptyState message="No exchange rates configured. Add one to start quoting." />
           ) : (
             <Table>
               <THead>
@@ -110,6 +153,66 @@ export default function ExchangeRates() {
           )}
         </CardContent>
       </Card>
+
+      {adding && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setAdding(false)}>
+          <div className="absolute inset-0 bg-black/50" />
+          <Card className="relative z-10 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <CardContent className="p-5">
+              <h3 className="mb-1 font-semibold">Add rate</h3>
+              <p className="mb-4 text-sm text-muted-foreground">
+                Crypto → fiat, e.g. XRP → UGX means 1 XRP = rate + markup UGX.
+              </p>
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label>From</Label>
+                    <Input
+                      placeholder="XRP"
+                      value={newPair.from_currency}
+                      onChange={(e) => setNewPair({ ...newPair, from_currency: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>To</Label>
+                    <Input
+                      placeholder="UGX"
+                      value={newPair.to_currency}
+                      onChange={(e) => setNewPair({ ...newPair, to_currency: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label>Rate</Label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={newPair.rate}
+                    onChange={(e) => setNewPair({ ...newPair, rate: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Markup</Label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={newPair.markup}
+                    onChange={(e) => setNewPair({ ...newPair, markup: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setAdding(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={create} loading={saving}>
+                  Add
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setEditing(null)}>
