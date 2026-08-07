@@ -7,6 +7,7 @@ import { BalanceOverview } from "@/components/dashboard/BalanceCard";
 import { DepositModal } from "@/components/dashboard/DepositModal";
 import { SendModal } from "@/components/dashboard/SendModal";
 import { SwapModal } from "@/components/dashboard/SwapModal";
+import { ActivateAccountModal } from "@/components/dashboard/ActivateAccountModal";
 import { ConnectXRPLWalletModal } from "@/components/dashboard/ConnectXRPLWalletModal";
 import { StatementView } from "@/components/dashboard/StatementView";
 import { SettingsView } from "@/components/dashboard/SettingsView";
@@ -45,6 +46,7 @@ export const Dashboard = ({ onLogout, initialView = "balance" }: DashboardProps)
   const [depositOpen, setDepositOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
+  const [activateOpen, setActivateOpen] = useState(false);
   const [connectWalletOpen, setConnectWalletOpen] = useState(false);
   const [connectWalletTab, setConnectWalletTab] = useState<"evm" | "xrp">("evm");
   const [balanceRefreshTrigger, setBalanceRefreshTrigger] = useState(0);
@@ -112,6 +114,7 @@ export const Dashboard = ({ onLogout, initialView = "balance" }: DashboardProps)
               onDeposit={() => setDepositOpen(true)}
               onSend={() => setSendOpen(true)}
               onSwap={() => setSwapOpen(true)}
+              onActivate={() => setActivateOpen(true)}
               onBalanceUpdate={() => {}}
               refreshTrigger={balanceRefreshTrigger}
             />
@@ -143,6 +146,7 @@ export const Dashboard = ({ onLogout, initialView = "balance" }: DashboardProps)
               onDeposit={() => setDepositOpen(true)}
               onSend={() => setSendOpen(true)}
               onSwap={() => setSwapOpen(true)}
+              onActivate={() => setActivateOpen(true)}
               onBalanceUpdate={() => {}}
               refreshTrigger={balanceRefreshTrigger}
             />
@@ -370,6 +374,11 @@ export const Dashboard = ({ onLogout, initialView = "balance" }: DashboardProps)
         isOpen={swapOpen}
         onClose={() => setSwapOpen(false)}
         onSwapSuccess={() => setBalanceRefreshTrigger((t) => t + 1)}
+      />
+      <ActivateAccountModal
+        isOpen={activateOpen}
+        onClose={() => setActivateOpen(false)}
+        onActivated={() => setBalanceRefreshTrigger((t) => t + 1)}
       />
       <ConnectXRPLWalletModal
         isOpen={connectWalletOpen}

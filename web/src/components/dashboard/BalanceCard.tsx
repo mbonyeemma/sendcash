@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   Loader2,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
@@ -26,11 +27,22 @@ interface BalanceOverviewProps {
   onDeposit: () => void;
   onSend: () => void;
   onSwap: () => void;
+  /** Opens the XRPL activation flow (fund reserve + RLUSD trustline). */
+  onActivate?: () => void;
   onBalanceUpdate?: () => void;
   refreshTrigger?: number;
 }
 
-type BalanceRow = { asset: SupportedAsset; balance: string; loading: boolean };
+type BalanceRow = {
+  asset: SupportedAsset;
+  balance: string;
+  loading: boolean;
+  /** USD value of `balance`. Undefined until a price is known (XRP only). */
+  usdValue?: number;
+};
+
+/** Dollar-pegged assets are worth their face value; XRP has to be priced. */
+const isDollarPegged = (code: string) => code !== "XRP";
 
 function currencyLookupId(asset: SupportedAsset) {
   if (asset.chain === "base") {
@@ -47,6 +59,7 @@ function AssetCard({
   address,
   networkLabel,
   networkColor,
+  usdValue,
 }: {
   asset: SupportedAsset;
   balance: string;
@@ -55,6 +68,7 @@ function AssetCard({
   address?: string;
   networkLabel: string;
   networkColor: "blue" | "green";
+  usdValue?: number;
 }) {
   const logo = getCurrencyById(currencyLookupId(asset))?.logo ?? asset.logo;
   const formatted = hidden
@@ -98,9 +112,20 @@ function AssetCard({
           </span>
         )}
         {!hidden && (
-          <span className="text-xs text-muted-foreground mb-0.5">USD</span>
+          <span className="text-xs text-muted-foreground mb-0.5">{asset.code}</span>
         )}
       </div>
+
+      {/* XRP floats against the dollar, so show what the holding is actually worth. */}
+      {!hidden && !loading && !isDollarPegged(asset.code) && usdValue != null && (
+        <p className="text-xs text-muted-foreground -mt-1">
+          ≈ $
+          {usdValue.toLocaleString("en-US", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}
+        </p>
+      )}
 
       {address && (
         <p className="text-[10px] font-mono text-muted-foreground truncate">
@@ -115,6 +140,7 @@ export const BalanceOverview = ({
   onDeposit,
   onSend,
   onSwap,
+  onActivate,
   onBalanceUpdate,
   refreshTrigger,
 }: BalanceOverviewProps) => {
@@ -139,13 +165,14 @@ export const BalanceOverview = ({
     try {
       const results = await Promise.all(
         baseAssets.map(async (asset) => {
-          if (!asset.contractAddress) return { asset, balance: "0", loading: false };
+          if (!asset.contractAddress)
+            return { asset, balance: "0", loading: false, usdValue: 0 };
           const bal = await baseService.getErc20Balance(
             evmAddress,
             asset.contractAddress,
             asset.decimals
           );
-          return { asset, balance: bal, loading: false };
+          return { asset, balance: bal, loading: false, usdValue: parseFloat(bal) || 0 };
         })
       );
       setBaseRows(results);
@@ -168,19 +195,54 @@ export const BalanceOverview = ({
         xrplAddress,
         network || "Mainnet"
       );
-      setXrplRows(
-        xrplAssets.map((asset) => {
-          if (asset.code === "RLUSD") {
-            const t = balances.find(
-              (b) =>
-                xrplService.formatCurrency(b.currency) === "RLUSD" ||
-                b.currency === "RLUSD"
-            );
-            return { asset, balance: t?.value ?? "0", loading: false };
-          }
-          return { asset, balance: "0", loading: false };
-        })
+
+      const findBalance = (asset: SupportedAsset) => {
+        if (asset.code === "XRP") {
+          // Native XRP is returned verbatim as "XRP" by getAccountBalances.
+          return balances.find((b) => b.currency === "XRP")?.value ?? "0";
+        }
+        // Issued currencies arrive either as the plain code or as 40-char hex.
+        return (
+          balances.find(
+            (b) =>
+              xrplService.formatCurrency(b.currency) === asset.code ||
+              b.currency === asset.code
+          )?.value ?? "0"
+        );
+      };
+
+      const rows: BalanceRow[] = xrplAssets.map((asset) => ({
+        asset,
+        balance: findBalance(asset),
+        loading: false,
+        usdValue: isDollarPegged(asset.code)
+          ? parseFloat(findBalance(asset)) || 0
+          : undefined,
+      }));
+      setXrplRows(rows);
+
+      // Price XRP off the XRPL DEX (RLUSD ≈ USD) so it contributes its real value
+      // to the portfolio total instead of being counted as $1/XRP.
+      const needsXrpPrice = rows.some(
+        (r) => r.asset.code === "XRP" && parseFloat(r.balance) > 0
       );
+      if (needsXrpPrice) {
+        try {
+          const rlusdPerXrp = await xrplService.getXrpRlusdPrice();
+          if (rlusdPerXrp > 0) {
+            setXrplRows((prev) =>
+              prev.map((r) =>
+                r.asset.code === "XRP"
+                  ? { ...r, usdValue: (parseFloat(r.balance) || 0) * rlusdPerXrp }
+                  : r
+              )
+            );
+          }
+        } catch (e) {
+          // A missing price only costs us the USD conversion; the XRP balance still shows.
+          console.warn("Failed to price XRP for portfolio total:", e);
+        }
+      }
     } catch {
       setXrplRows(xrplAssets.map((a) => ({ asset: a, balance: "0", loading: false })));
     } finally {
@@ -215,9 +277,10 @@ export const BalanceOverview = ({
   const isLoading = isLoadingBase || isLoadingXrpl;
   const neitherConnected = !evmConnected && !xrplConnected;
 
+  // Sum USD *value*, not raw units — 1 XRP is not $1.
   const totalBalance = (() => {
     const sumRows = (rows: BalanceRow[]) =>
-      rows.reduce((acc, r) => acc + (parseFloat(r.balance) || 0), 0);
+      rows.reduce((acc, r) => acc + (r.usdValue ?? 0), 0);
     return sumRows(baseRows) + sumRows(xrplRows);
   })();
 
@@ -320,6 +383,16 @@ export const BalanceOverview = ({
             <Send className="w-4 h-4 mr-2" />
             Send
           </Button>
+          {/* Activation is an XRPL concept — only offer it once an XRPL wallet is connected. */}
+          {onActivate && xrplConnected && (
+            <Button
+              onClick={onActivate}
+              className="flex-1 min-w-[100px] bg-primary-foreground/20 hover:bg-primary-foreground/30 text-primary-foreground border-0 h-11"
+            >
+              <ShieldCheck className="w-4 h-4 mr-2" />
+              Activate
+            </Button>
+          )}
         </div>
 
         {/* Total balance */}
@@ -342,6 +415,7 @@ export const BalanceOverview = ({
                 balance={r.balance}
                 loading={r.loading || (r.networkColor === "blue" ? isLoadingBase : isLoadingXrpl)}
                 hidden={hidden}
+                usdValue={r.usdValue}
                 address={r.address}
                 networkLabel={r.networkLabel}
                 networkColor={r.networkColor}

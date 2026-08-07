@@ -201,12 +201,13 @@ export const xrplService = {
     }
 
     const issuer = xrplService.getRLUSDIssuer();
-    // book_offers: XRP = "XRP" (string); non-3-letter codes (e.g. RLUSD) must be 40-char hex (object with currency + issuer)
-    const rlusdCurrency = currencyToHex("RLUSD");
-    const taker_gets =
-      toAsset === "XRP" ? "XRP" : { currency: rlusdCurrency, issuer };
-    const taker_pays =
-      fromAsset === "XRP" ? "XRP" : { currency: rlusdCurrency, issuer };
+    // book_offers takes *objects* for both sides — never a bare "XRP" string (that is
+    // only the shape for transaction Amount fields). Native XRP is { currency: "XRP" }
+    // with no issuer; non-3-letter codes (e.g. RLUSD) must be 40-char hex + issuer.
+    const rlusdBook = { currency: currencyToHex("RLUSD"), issuer };
+    const xrpBook = { currency: "XRP" };
+    const taker_gets = toAsset === "XRP" ? xrpBook : rlusdBook;
+    const taker_pays = fromAsset === "XRP" ? xrpBook : rlusdBook;
 
     console.log("[xrplService] getDexQuote request", {
       fromAsset,
@@ -244,8 +245,11 @@ export const xrplService = {
       for (const offer of offers) {
         // In this book, each offer sells `taker_gets` for `taker_pays`
         // As taker, we pay (pays) and receive (gets)
-        const offerGets: XRPLAmount = offer?.TakerGets;
-        const offerPays: XRPLAmount = offer?.TakerPays;
+        // Prefer the *_funded amounts: rippled returns them when the offer's owner no
+        // longer holds the full TakerGets, so the unfunded remainder is not really
+        // available to us and would otherwise inflate the quote.
+        const offerGets: XRPLAmount = offer?.taker_gets_funded ?? offer?.TakerGets;
+        const offerPays: XRPLAmount = offer?.taker_pays_funded ?? offer?.TakerPays;
         const offerGetsNum = amountToNumber(offerGets);
         const offerPaysNum = amountToNumber(offerPays);
         if (!Number.isFinite(offerGetsNum) || !Number.isFinite(offerPaysNum) || offerGetsNum <= 0 || offerPaysNum <= 0) continue;
