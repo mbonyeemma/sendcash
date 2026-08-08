@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, User, Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, Home, Globe, Gift } from "lucide-react";
@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { toast as sonnerToast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { authApi, profileApi } from "@/services/api";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { OTPVerification } from "@/components/auth/OTPVerification";
 import sendicashLogo from "@/assets/sendicash-logo.png";
 
@@ -67,6 +67,18 @@ export default function Signup() {
   });
   const [countries, setCountries] = useState<Array<{ country_id: number; name: string; has_payouts: string; status: string }>>([]);
   const [referralCodeInput, setReferralCodeInput] = useState("");
+
+  // The API returns countries unordered; the picker sorts them A-Z itself.
+  const countryOptions = useMemo(
+    () =>
+      (Array.isArray(countries) ? countries : [])
+        .filter((c) => c.country_id != null)
+        .map((c) => ({
+          value: String(c.country_id),
+          label: c.name || String(c.country_id),
+        })),
+    [countries]
+  );
 
   const passwordStrength = formData.password ? getPasswordStrength(formData.password) : null;
 
@@ -391,33 +403,21 @@ export default function Signup() {
               <Label htmlFor="country">Country</Label>
               <div className="relative">
                 <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground z-10" />
-                <Select 
-                  value={formData.country} 
-                  onValueChange={(value) => {
+                <SearchableSelect
+                  id="country"
+                  value={formData.country}
+                  onChange={(value) => {
                     setFormData({ ...formData, country: value });
                     if (errors.country) setErrors({ ...errors, country: "" });
                   }}
-                >
-                  <SelectTrigger className="pl-10 bg-transparent border-0 border-b-2 rounded-none focus:ring-0 focus:ring-offset-0 h-12">
-                    <SelectValue placeholder="Select your country" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Array.isArray(countries) && countries.length > 0 ? (
-                      countries
-                        .filter((country) => country.country_id != null && country.country_id !== undefined)
-                        .map((country) => {
-                          const countryId = String(country.country_id);
-                          return (
-                            <SelectItem key={countryId} value={countryId}>
-                              {country.name || countryId}
-                            </SelectItem>
-                          );
-                        })
-                    ) : (
-                      <div className="px-2 py-1.5 text-sm text-muted-foreground">Loading countries...</div>
-                    )}
-                  </SelectContent>
-                </Select>
+                  options={countryOptions}
+                  isLoading={countryOptions.length === 0}
+                  loadingText="Loading countries..."
+                  placeholder="Select your country"
+                  searchPlaceholder="Search countries..."
+                  emptyText="No country found."
+                  className="pl-10 bg-transparent border-0 border-b-2 rounded-none h-12"
+                />
               </div>
               {errors.country && (
                 <p className="text-sm text-destructive flex items-center gap-1 mt-1">
