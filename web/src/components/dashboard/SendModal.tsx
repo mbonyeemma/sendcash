@@ -34,6 +34,8 @@ import { Badge } from "@/components/ui/badge";
 import { AssetAmountItem } from "@/components/dashboard/AmountItem";
 import { CurrencyCombobox } from "@/components/dashboard/CurrencyCombobox";
 import { loadFavorites, saveFavorites, type XrplFavorite } from "@/components/dashboard/SendCryptoModal";
+import { RecipientInput } from "@/components/dashboard/RecipientInput";
+import type { DirectoryResolution } from "@/services/api";
 import { AddPaymentMethodModal } from "@/components/dashboard/AddPaymentMethodModal";
 import { AddXRPLAddressModal } from "@/components/dashboard/AddXRPLAddressModal";
 
@@ -140,6 +142,8 @@ export const SendModal = ({ isOpen, onClose, onSuccess }: SendModalProps) => {
   const [selectedFavoriteId, setSelectedFavoriteId] = useState<string>("");
   const [customAddress, setCustomAddress] = useState("");
   const [useCustomAddress, setUseCustomAddress] = useState(false);
+  // Set by RecipientInput once a typed address or tag has been looked up.
+  const [resolvedRecipient, setResolvedRecipient] = useState<DirectoryResolution | null>(null);
   const [cryptoShowPreview, setCryptoShowPreview] = useState(false);
   const [saveAddressModalOpen, setSaveAddressModalOpen] = useState(false);
   const [saveAddressInitialAddress, setSaveAddressInitialAddress] = useState("");
@@ -191,10 +195,13 @@ export const SendModal = ({ isOpen, onClose, onSuccess }: SendModalProps) => {
 
   const isBaseCrypto = selectedCryptoAsset.chain === "base";
   // For Base: always use the typed address. For XRPL: use favorites or custom.
+  // A typed value may be a tag, so prefer the address the directory resolved it
+  // to; a plain address resolves to itself, and favorites are already addresses.
+  const typedDestination = resolvedRecipient?.address?.trim() || customAddress.trim();
   const cryptoDestinationAddress = isBaseCrypto
-    ? customAddress.trim()
+    ? typedDestination
     : useCustomAddress
-      ? customAddress.trim()
+      ? typedDestination
       : favorites.find((f) => f.id === selectedFavoriteId)?.address?.trim() || "";
   const cryptoWalletOk = isBaseCrypto ? evmConnected : isConnected;
   const cryptoAddrMinLen = isBaseCrypto ? 42 : 25;
@@ -428,6 +435,7 @@ export const SendModal = ({ isOpen, onClose, onSuccess }: SendModalProps) => {
     setSelectedFavoriteId("");
     setCustomAddress("");
     setUseCustomAddress(false);
+    setResolvedRecipient(null);
     setCryptoShowPreview(false);
     setSaveAddressModalOpen(false);
     setSaveAddressInitialAddress("");
@@ -719,15 +727,12 @@ export const SendModal = ({ isOpen, onClose, onSuccess }: SendModalProps) => {
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        <div>
-                          <Label className="text-sm font-medium">XRPL address</Label>
-                          <Input
-                            value={customAddress}
-                            onChange={(e) => setCustomAddress(e.target.value)}
-                            placeholder="rXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-                            className="mt-1.5 h-12 font-mono text-sm rounded-lg border border-input"
-                          />
-                        </div>
+                        <RecipientInput
+                          value={customAddress}
+                          onChange={setCustomAddress}
+                          onResolved={setResolvedRecipient}
+                          chain="xrpl"
+                        />
                         <Button
                           type="button"
                           variant="outline"
@@ -745,20 +750,15 @@ export const SendModal = ({ isOpen, onClose, onSuccess }: SendModalProps) => {
                   </>
                 )}
 
-                {/* Base: plain address input */}
+                {/* Base: address or tag */}
                 {isBaseCrypto && (
-                  <div>
-                    <Label className="text-sm font-medium">Destination address (Base)</Label>
-                    <Input
-                      value={customAddress}
-                      onChange={(e) => setCustomAddress(e.target.value)}
-                      placeholder="0x0000000000000000000000000000000000000000"
-                      className="mt-1.5 h-12 font-mono text-sm rounded-lg border border-input"
-                    />
-                    <p className="text-xs text-muted-foreground mt-1.5">
-                      Must be a valid Base (EVM) address starting with 0x
-                    </p>
-                  </div>
+                  <RecipientInput
+                    value={customAddress}
+                    onChange={setCustomAddress}
+                    onResolved={setResolvedRecipient}
+                    chain="base"
+                    label="Send to (Base address or tag)"
+                  />
                 )}
 
                 {cryptoShowPreview && (
@@ -781,6 +781,16 @@ export const SendModal = ({ isOpen, onClose, onSuccess }: SendModalProps) => {
                           {isBaseCrypto ? "Base" : "XRPL"}
                         </span>
                       </div>
+                      {/* Confirm the human, not just the base58, before signing. */}
+                      {(resolvedRecipient?.tag || resolvedRecipient?.saved_as) && (
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="text-sm text-muted-foreground shrink-0">Recipient</span>
+                          <span className="text-sm font-medium text-right truncate max-w-[220px]">
+                            {resolvedRecipient.tag ? `@${resolvedRecipient.tag}` : resolvedRecipient.saved_as}
+                            {resolvedRecipient.display_name ? ` · ${resolvedRecipient.display_name}` : ""}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex justify-between items-center gap-2">
                         <span className="text-sm text-muted-foreground shrink-0">To</span>
                         <span className="font-mono text-sm truncate max-w-[220px] text-right" title={cryptoDestinationAddress}>

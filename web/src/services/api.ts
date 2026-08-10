@@ -394,6 +394,8 @@ export interface DirectoryResolution {
   address: string;
   destination_tag: number | null;
   available_chains?: string[];
+  /** Your own label for this address, when you have saved it as a beneficiary. */
+  saved_as?: string | null;
 }
 
 export interface Beneficiary {
