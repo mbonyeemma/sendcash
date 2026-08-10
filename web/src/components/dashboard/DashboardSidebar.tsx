@@ -11,12 +11,13 @@ import {
   DollarSign,
   Building2,
   Shield,
-  Gift
+  Gift,
+  Users
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import sendicashLogo from "@/assets/sendicash-logo.png";
 
-type DashboardView = "balance" | "balances" | "deposit" | "statement" | "banks" | "settings" | "kyc" | "referrals";
+type DashboardView = "balance" | "balances" | "deposit" | "statement" | "beneficiaries" | "banks" | "settings" | "kyc" | "referrals";
 
 interface DashboardSidebarProps {
   activeView: DashboardView;
@@ -29,6 +30,7 @@ const menuItems = [
   { id: "balances" as const, label: "Balance", icon: DollarSign },
   { id: "deposit" as const, label: "Deposit", icon: ArrowDownCircle },
   { id: "statement" as const, label: "Statement", icon: FileText },
+  { id: "beneficiaries" as const, label: "Beneficiaries", icon: Users },
   { id: "kyc" as const, label: "Verification", icon: Shield },
   { id: "referrals" as const, label: "Refer & Earn", icon: Gift },
   { id: "banks" as const, label: "Banks", icon: Building2, comingSoon: true },

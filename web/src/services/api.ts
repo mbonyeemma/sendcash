@@ -379,6 +379,103 @@ export interface XrplActivationStatus {
   activation_amount_xrp: number;
 }
 
+// Beneficiaries + payment-tag directory
+export interface DirectoryProfile {
+  tag: string | null;
+  allow_phone_lookup: boolean;
+  addresses: Array<{ chain: string; address: string; destination_tag: number | null }>;
+}
+
+export interface DirectoryResolution {
+  kind: "tag" | "phone" | "address";
+  tag: string | null;
+  display_name: string | null;
+  chain?: string;
+  address: string;
+  destination_tag: number | null;
+  available_chains?: string[];
+}
+
+export interface Beneficiary {
+  id: string;
+  tag: string;
+  display_name: string | null;
+  chain: string;
+  address: string;
+  destination_tag: number | null;
+  /** The SendiCash tag this entry was added from, if any. */
+  source_tag: string | null;
+  created_at?: string;
+}
+
+export interface AddBeneficiaryRequest {
+  tag: string;
+  display_name?: string;
+  /** Provide either a SendiCash tag to look up... */
+  sendicash_tag?: string;
+  /** ...or an explicit chain + address. */
+  chain?: string;
+  address?: string;
+  destination_tag?: number | null;
+}
+
+export const directoryApi = {
+  getMyProfile: async (): Promise<ApiResponse<DirectoryProfile>> => {
+    return api.get<DirectoryProfile>("/wallet/directory/me");
+  },
+
+  setTag: async (tag: string): Promise<ApiResponse<{ tag: string }>> => {
+    return api.post<{ tag: string }>({ tag }, "/wallet/directory/tag");
+  },
+
+  checkTag: async (
+    tag: string
+  ): Promise<ApiResponse<{ tag: string; available: boolean; reason?: string }>> => {
+    return api.get(`/wallet/directory/tag/available?tag=${encodeURIComponent(tag)}`);
+  },
+
+  setPhoneLookup: async (allow: boolean): Promise<ApiResponse> => {
+    return api.post({ allow }, "/wallet/directory/phoneLookup");
+  },
+
+  setAddress: async (
+    chain: string,
+    address: string,
+    destination_tag?: number | null
+  ): Promise<ApiResponse> => {
+    return api.post({ chain, address, destination_tag }, "/wallet/directory/address");
+  },
+
+  removeAddress: async (chain: string): Promise<ApiResponse> => {
+    return api.get(`/wallet/directory/address/remove/${encodeURIComponent(chain)}`);
+  },
+
+  /** Turn whatever the sender typed into an address they can pay. */
+  resolve: async (handle: string, chain?: string): Promise<ApiResponse<DirectoryResolution>> => {
+    const qs = new URLSearchParams({ handle });
+    if (chain) qs.set("chain", chain);
+    return api.get<DirectoryResolution>(`/wallet/directory/resolve?${qs.toString()}`);
+  },
+};
+
+export const beneficiaryApi = {
+  list: async (): Promise<ApiResponse<{ beneficiaries: Beneficiary[] }>> => {
+    return api.get<{ beneficiaries: Beneficiary[] }>("/wallet/beneficiaries");
+  },
+
+  add: async (data: AddBeneficiaryRequest): Promise<ApiResponse<Beneficiary>> => {
+    return api.post<Beneficiary>(data, "/wallet/beneficiaries");
+  },
+
+  remove: async (id: string): Promise<ApiResponse> => {
+    return api.get(`/wallet/beneficiaries/remove/${encodeURIComponent(id)}`);
+  },
+
+  refresh: async (id: string): Promise<ApiResponse<{ changed: boolean; address: string }>> => {
+    return api.get(`/wallet/beneficiaries/refresh/${encodeURIComponent(id)}`);
+  },
+};
+
 // Provider (onramp) APIs: quote, onramp request, pay-in instructions
 export interface OnrampQuoteRequest {
   amount_ugx?: number;

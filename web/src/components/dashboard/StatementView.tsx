@@ -233,9 +233,13 @@ export const StatementView = ({ refreshTrigger = 0 }: StatementViewProps) => {
       }
     } catch (error: any) {
       console.error("Statement fetch error:", error);
-      toast.error(error.message || "Failed to fetch transactions");
-      setTransactions([]);
-      setRawTransactions([]);
+      // A background refresh that fails keeps what is already on screen — the
+      // user did not ask for this fetch and should not see the list empty out.
+      if (!silent) {
+        toast.error(error.message || "Failed to fetch transactions");
+        setTransactions([]);
+        setRawTransactions([]);
+      }
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);

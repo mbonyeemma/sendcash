@@ -9,7 +9,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { getCurrencyById } from "@/data/currencies";
 import {
@@ -149,6 +149,11 @@ export const BalanceOverview = ({
   const [xrplRows, setXrplRows] = useState<BalanceRow[]>([]);
   const [isLoadingBase, setIsLoadingBase] = useState(false);
   const [isLoadingXrpl, setIsLoadingXrpl] = useState(false);
+  // Spinners are for the first load only. Background polls refresh the numbers
+  // in place so the page never visibly reloads under the user.
+  const hasLoadedBase = useRef(false);
+  const hasLoadedXrpl = useRef(false);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   const { isConnected: xrplConnected, address: xrplAddress, network } = useXRPLWallet();
   const { isConnected: evmConnected, address: evmAddress } = useEVMWallet();
@@ -156,12 +161,14 @@ export const BalanceOverview = ({
   const baseAssets = getCashAssetsForNetwork("base");
   const xrplAssets = getCashAssetsForNetwork("xrpl");
 
-  const fetchBaseBalances = useCallback(async () => {
+  const fetchBaseBalances = useCallback(async ({ silent = false } = {}) => {
     if (!evmConnected || !evmAddress) {
       setBaseRows(baseAssets.map((a) => ({ asset: a, balance: "0", loading: false })));
+      hasLoadedBase.current = true;
       return;
     }
-    setIsLoadingBase(true);
+    const showSpinner = !silent && !hasLoadedBase.current;
+    if (showSpinner) setIsLoadingBase(true);
     try {
       const results = await Promise.all(
         baseAssets.map(async (asset) => {
@@ -176,20 +183,30 @@ export const BalanceOverview = ({
         })
       );
       setBaseRows(results);
-    } catch {
-      toast.error("Failed to fetch Base balances");
-      setBaseRows(baseAssets.map((a) => ({ asset: a, balance: "0", loading: false })));
+      hasLoadedBase.current = true;
+    } catch (e) {
+      // A failed poll keeps the last known figures — blanking them to zero is
+      // both alarming and wrong. Only the very first attempt reports an error.
+      if (!hasLoadedBase.current) {
+        toast.error("Failed to fetch Base balances");
+        setBaseRows(baseAssets.map((a) => ({ asset: a, balance: "0", loading: false })));
+        hasLoadedBase.current = true;
+      } else {
+        console.warn("Background Base balance refresh failed:", e);
+      }
     } finally {
-      setIsLoadingBase(false);
+      if (showSpinner) setIsLoadingBase(false);
     }
   }, [evmConnected, evmAddress]);
 
-  const fetchXrplBalances = useCallback(async () => {
+  const fetchXrplBalances = useCallback(async ({ silent = false } = {}) => {
     if (!xrplConnected || !xrplAddress) {
       setXrplRows(xrplAssets.map((a) => ({ asset: a, balance: "0", loading: false })));
+      hasLoadedXrpl.current = true;
       return;
     }
-    setIsLoadingXrpl(true);
+    const showSpinner = !silent && !hasLoadedXrpl.current;
+    if (showSpinner) setIsLoadingXrpl(true);
     try {
       const balances = await xrplService.getAccountBalances(
         xrplAddress,
@@ -243,10 +260,16 @@ export const BalanceOverview = ({
           console.warn("Failed to price XRP for portfolio total:", e);
         }
       }
-    } catch {
-      setXrplRows(xrplAssets.map((a) => ({ asset: a, balance: "0", loading: false })));
+      hasLoadedXrpl.current = true;
+    } catch (e) {
+      if (!hasLoadedXrpl.current) {
+        setXrplRows(xrplAssets.map((a) => ({ asset: a, balance: "0", loading: false })));
+        hasLoadedXrpl.current = true;
+      } else {
+        console.warn("Background XRPL balance refresh failed:", e);
+      }
     } finally {
-      setIsLoadingXrpl(false);
+      if (showSpinner) setIsLoadingXrpl(false);
     }
   }, [xrplConnected, xrplAddress, network]);
 
@@ -260,16 +283,16 @@ export const BalanceOverview = ({
 
   useEffect(() => {
     if (refreshTrigger != null && refreshTrigger > 0) {
-      fetchBaseBalances();
-      fetchXrplBalances();
+      fetchBaseBalances({ silent: true });
+      fetchXrplBalances({ silent: true });
     }
   }, [refreshTrigger, fetchBaseBalances, fetchXrplBalances]);
 
   useEffect(() => {
     if (!onBalanceUpdate) return;
     const interval = setInterval(() => {
-      fetchBaseBalances();
-      fetchXrplBalances();
+      fetchBaseBalances({ silent: true });
+      fetchXrplBalances({ silent: true });
     }, 30000);
     return () => clearInterval(interval);
   }, [onBalanceUpdate, fetchBaseBalances, fetchXrplBalances]);
@@ -289,9 +312,16 @@ export const BalanceOverview = ({
     maximumFractionDigits: 2,
   });
 
-  const handleRefresh = () => {
-    fetchBaseBalances();
-    fetchXrplBalances();
+  const handleRefresh = async () => {
+    setIsManualRefreshing(true);
+    try {
+      await Promise.all([
+        fetchBaseBalances({ silent: true }),
+        fetchXrplBalances({ silent: true }),
+      ]);
+    } finally {
+      setIsManualRefreshing(false);
+    }
   };
 
   const allRows: (BalanceRow & { address?: string; networkLabel: string; networkColor: "blue" | "green" })[] = [
@@ -344,11 +374,11 @@ export const BalanceOverview = ({
           <div className="flex gap-2 shrink-0">
             <button
               onClick={handleRefresh}
-              disabled={isLoading || neitherConnected}
+              disabled={isManualRefreshing || neitherConnected}
               className="p-2 rounded-lg bg-primary-foreground/10 hover:bg-primary-foreground/20 transition-colors disabled:opacity-50"
               title="Refresh balances"
             >
-              <RefreshCw className={cn("w-5 h-5", isLoading && "animate-spin")} />
+              <RefreshCw className={cn("w-5 h-5", isManualRefreshing && "animate-spin")} />
             </button>
             <button
               onClick={() => setHidden(!hidden)}

@@ -8,6 +8,7 @@ import { DepositModal } from "@/components/dashboard/DepositModal";
 import { SendModal } from "@/components/dashboard/SendModal";
 import { SwapModal } from "@/components/dashboard/SwapModal";
 import { ActivateAccountModal } from "@/components/dashboard/ActivateAccountModal";
+import { BeneficiariesView } from "@/components/dashboard/BeneficiariesView";
 import { ConnectXRPLWalletModal } from "@/components/dashboard/ConnectXRPLWalletModal";
 import { StatementView } from "@/components/dashboard/StatementView";
 import { SettingsView } from "@/components/dashboard/SettingsView";
@@ -125,6 +126,8 @@ export const Dashboard = ({ onLogout, initialView = "balance" }: DashboardProps)
         return <BalanceView />;
       case "statement":
         return <StatementView refreshTrigger={balanceRefreshTrigger} />;
+      case "beneficiaries":
+        return <BeneficiariesView />;
       case "banks":
         return (
           <div className="rounded-2xl border border-border bg-card p-8 text-center max-w-md mx-auto">
