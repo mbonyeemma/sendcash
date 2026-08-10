@@ -389,7 +389,6 @@ export interface DirectoryProfile {
 export interface DirectoryResolution {
   kind: "tag" | "phone" | "address";
   tag: string | null;
-  display_name: string | null;
   chain?: string;
   address: string;
   destination_tag: number | null;
@@ -401,7 +400,6 @@ export interface DirectoryResolution {
 export interface Beneficiary {
   id: string;
   tag: string;
-  display_name: string | null;
   chain: string;
   address: string;
   destination_tag: number | null;
@@ -412,7 +410,6 @@ export interface Beneficiary {
 
 export interface AddBeneficiaryRequest {
   tag: string;
-  display_name?: string;
   /** Provide either a SendiCash tag to look up... */
   sendicash_tag?: string;
   /** ...or an explicit chain + address. */

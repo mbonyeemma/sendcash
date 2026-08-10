@@ -787,7 +787,6 @@ export const SendModal = ({ isOpen, onClose, onSuccess }: SendModalProps) => {
                           <span className="text-sm text-muted-foreground shrink-0">Recipient</span>
                           <span className="text-sm font-medium text-right truncate max-w-[220px]">
                             {resolvedRecipient.tag ? `@${resolvedRecipient.tag}` : resolvedRecipient.saved_as}
-                            {resolvedRecipient.display_name ? ` · ${resolvedRecipient.display_name}` : ""}
                           </span>
                         </div>
                       )}

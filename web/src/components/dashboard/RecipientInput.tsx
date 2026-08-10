@@ -101,11 +101,6 @@ export const RecipientInput = ({
           <p className="text-sm font-medium text-green-900 dark:text-green-100 flex items-center gap-1.5">
             <AtSign className="w-3.5 h-3.5" />
             {resolved.tag ?? value.trim()}
-            {resolved.display_name && (
-              <span className="font-normal text-green-800 dark:text-green-200">
-                · {resolved.display_name}
-              </span>
-            )}
           </p>
           <p className="text-xs font-mono text-green-800 dark:text-green-200 break-all">
             {resolved.address}
@@ -124,12 +119,7 @@ export const RecipientInput = ({
           <p className="text-sm text-foreground flex items-center gap-1.5">
             <AtSign className="w-3.5 h-3.5 text-muted-foreground" />
             {resolved.tag ? (
-              <>
-                <span className="font-medium">{resolved.tag}</span>
-                {resolved.display_name && (
-                  <span className="text-muted-foreground">· {resolved.display_name}</span>
-                )}
-              </>
+              <span className="font-medium">{resolved.tag}</span>
             ) : (
               <span>
                 Saved as <span className="font-medium">{resolved.saved_as}</span>

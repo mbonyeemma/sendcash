@@ -337,7 +337,6 @@ export const BeneficiariesView = () => {
               <TableHeader>
                 <TableRow>
                   <TableHead>Tag</TableHead>
-                  <TableHead>Name</TableHead>
                   <TableHead>Network</TableHead>
                   <TableHead>Address</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
@@ -345,15 +344,12 @@ export const BeneficiariesView = () => {
               </TableHeader>
               <TableBody>
                 {isLoading
-                  ? loadingRow(5)
+                  ? loadingRow(4)
                   : beneficiaries.length === 0
-                    ? emptyRow(5, "No beneficiaries yet.")
+                    ? emptyRow(4, "No beneficiaries yet.")
                     : beneficiaries.map((b) => (
                         <TableRow key={b.id}>
                           <TableCell className="font-medium">{b.tag}</TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {b.display_name || "—"}
-                          </TableCell>
                           <TableCell className="uppercase text-xs text-muted-foreground">
                             {b.chain}
                           </TableCell>
